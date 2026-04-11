@@ -1,0 +1,43 @@
+-- ============================================================
+-- Admin Account Setup Helper
+-- Run this in the Supabase SQL Editor AFTER creating your
+-- admin user in Authentication → Users.
+-- ============================================================
+--
+-- Background: when you create an auth user in the Supabase dashboard,
+-- the trigger `on_auth_user_created` fires and inserts a public.users
+-- row with role='attendee'. You then need to promote that row to 'admin'.
+--
+-- Step 1: Confirm the row exists (replace the email):
+--
+--   SELECT id, email, role, auth_id
+--   FROM public.users
+--   WHERE email = 'admin@yourdomain.com';
+--
+-- Step 2a: If the row exists (trigger already ran) → promote it:
+--
+--   UPDATE public.users
+--   SET role = 'admin', active = true
+--   WHERE email = 'admin@yourdomain.com';
+--
+-- Step 2b: If NO row exists (migration ran before auth user was created,
+--           and the trigger hasn't fired yet) → insert it:
+--
+--   INSERT INTO public.users (full_name, email, role, active)
+--   VALUES ('Your Name', 'admin@yourdomain.com', 'admin', true);
+--   -- auth_id will be linked automatically on next login.
+--
+-- Step 3: Verify:
+--
+--   SELECT id, email, role, auth_id, active
+--   FROM public.users
+--   WHERE email = 'admin@yourdomain.com';
+--
+-- The auth_id column should be populated (non-null) after the user
+-- logs in for the first time. If it's still null after logging in,
+-- run this manually (get the uuid from Authentication → Users):
+--
+--   UPDATE public.users
+--   SET auth_id = '<uuid-from-auth.users>'
+--   WHERE email = 'admin@yourdomain.com';
+-- ============================================================
