@@ -2,21 +2,25 @@
   <div class="p-6 max-w-5xl mx-auto">
     <div class="flex items-center justify-between mb-6">
       <h1 class="text-3xl font-bold">Users</h1>
-      <button class="btn btn-primary" @click="showCreate = true">+ Add User</button>
+      <button class="btn btn-primary" @click="openForm()">+ Add User</button>
     </div>
 
-    <!-- Create modal -->
-    <dialog class="modal" :class="{ 'modal-open': showCreate }">
+    <!-- Add / edit modal -->
+    <dialog class="modal" :class="{ 'modal-open': showForm }">
       <div class="modal-box">
-        <h3 class="font-bold text-lg mb-4">Add User</h3>
-        <form @submit.prevent="createUser" class="flex flex-col gap-3">
+        <h3 class="font-bold text-lg mb-4">{{ editingId ? 'Edit User' : 'Add User' }}</h3>
+        <form @submit.prevent="saveUser" class="flex flex-col gap-3">
           <div class="form-control">
             <label class="label"><span class="label-text">Full Name</span></label>
             <input v-model="form.full_name" type="text" class="input input-bordered" required placeholder="Jane Smith" />
           </div>
           <div class="form-control">
+            <label class="label"><span class="label-text">NetID</span></label>
+            <input v-model="form.netid" type="text" class="input input-bordered font-mono" placeholder="jsmith" />
+          </div>
+          <div class="form-control">
             <label class="label"><span class="label-text">Email</span></label>
-            <input v-model="form.email" type="email" class="input input-bordered" required placeholder="jane@hospital.org" />
+            <input v-model="form.email" type="email" class="input input-bordered" required placeholder="jsmith@utk.edu" />
           </div>
           <div class="form-control">
             <label class="label"><span class="label-text">Role</span></label>
@@ -25,22 +29,26 @@
               <option value="admin">Admin</option>
             </select>
           </div>
-          <div v-if="createError" class="alert alert-error text-sm py-2">{{ createError }}</div>
+          <div v-if="formError" class="alert alert-error text-sm py-2">{{ formError }}</div>
           <div class="modal-action">
-            <button type="button" class="btn btn-ghost" @click="showCreate = false">Cancel</button>
-            <button type="submit" class="btn btn-primary" :disabled="creating">
-              <span v-if="creating" class="loading loading-spinner loading-sm"></span>
-              Add User
+            <button type="button" class="btn btn-ghost" @click="showForm = false">Cancel</button>
+            <button type="submit" class="btn btn-primary" :disabled="saving">
+              <span v-if="saving" class="loading loading-spinner loading-sm"></span>
+              {{ editingId ? 'Save' : 'Add User' }}
             </button>
           </div>
         </form>
       </div>
-      <form method="dialog" class="modal-backdrop"><button @click="showCreate = false">close</button></form>
+      <form method="dialog" class="modal-backdrop"><button @click="showForm = false">close</button></form>
     </dialog>
 
-    <!-- Search -->
-    <div class="mb-4">
-      <input v-model="search" type="search" class="input input-bordered w-full max-w-sm" placeholder="Search by name or email…" />
+    <!-- Search + filter -->
+    <div class="mb-4 flex flex-wrap items-center gap-4">
+      <input v-model="search" type="search" class="input input-bordered w-full max-w-sm" placeholder="Search by name, NetID or email…" />
+      <label class="label cursor-pointer gap-2">
+        <input v-model="kioskOnly" type="checkbox" class="checkbox checkbox-sm checkbox-warning" />
+        <span class="label-text">Added at kiosk only ({{ kioskCount }})</span>
+      </label>
     </div>
 
     <div class="card bg-base-100 shadow overflow-x-auto">
@@ -48,6 +56,7 @@
         <thead>
           <tr>
             <th>Name</th>
+            <th>NetID</th>
             <th>Email</th>
             <th>Role</th>
             <th>Badges</th>
@@ -57,7 +66,11 @@
         </thead>
         <tbody>
           <tr v-for="user in filtered" :key="user.id">
-            <td class="font-medium">{{ user.full_name }}</td>
+            <td class="font-medium">
+              {{ user.full_name }}
+              <div v-if="user.added_at_kiosk" class="badge badge-warning badge-sm ml-1">added at kiosk</div>
+            </td>
+            <td class="font-mono text-sm">{{ user.netid ?? '—' }}</td>
             <td>{{ user.email }}</td>
             <td>
               <div class="badge" :class="user.role === 'admin' ? 'badge-primary' : 'badge-ghost'">
@@ -72,6 +85,7 @@
             </td>
             <td>
               <div class="flex gap-1">
+                <button class="btn btn-xs btn-ghost" @click="openForm(user)">Edit</button>
                 <RouterLink :to="`/admin/users/${user.id}/badges`" class="btn btn-xs btn-outline">Badges</RouterLink>
                 <button class="btn btn-xs btn-ghost" @click="toggleActive(user)">
                   {{ user.active ? 'Disable' : 'Enable' }}
@@ -80,7 +94,7 @@
             </td>
           </tr>
           <tr v-if="filtered.length === 0">
-            <td colspan="6" class="text-center text-base-content/50 py-8">No users found.</td>
+            <td colspan="7" class="text-center text-base-content/50 py-8">No users found.</td>
           </tr>
         </tbody>
       </table>
@@ -92,18 +106,24 @@
 import { ref, computed, onMounted } from 'vue'
 import { supabase } from '@/lib/supabase'
 
+const EMPTY_FORM = { full_name: '', netid: '', email: '', role: 'attendee' }
+
 const users = ref([])
 const search = ref('')
-const showCreate = ref(false)
-const creating = ref(false)
-const createError = ref('')
-const form = ref({ full_name: '', email: '', role: 'attendee' })
+const kioskOnly = ref(false)
+const showForm = ref(false)
+const editingId = ref(null)
+const saving = ref(false)
+const formError = ref('')
+const form = ref({ ...EMPTY_FORM })
+
+const kioskCount = computed(() => users.value.filter(u => u.added_at_kiosk).length)
 
 const filtered = computed(() => {
   const q = search.value.toLowerCase()
-  if (!q) return users.value
   return users.value.filter(u =>
-    u.full_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+    (!kioskOnly.value || u.added_at_kiosk) &&
+    (!q || [u.full_name, u.email, u.netid].some(v => v?.toLowerCase().includes(q)))
   )
 })
 
@@ -121,24 +141,36 @@ function extractError(e) {
     : JSON.stringify(e)
 }
 
-async function createUser() {
-  createError.value = ''
-  creating.value = true
+function openForm(user = null) {
+  editingId.value = user?.id ?? null
+  form.value = user
+    ? { full_name: user.full_name, netid: user.netid ?? '', email: user.email, role: user.role }
+    : { ...EMPTY_FORM }
+  formError.value = ''
+  showForm.value = true
+}
+
+async function saveUser() {
+  formError.value = ''
+  saving.value = true
+  const row = {
+    full_name: form.value.full_name.trim(),
+    netid: form.value.netid.trim().toLowerCase() || null,
+    email: form.value.email.trim().toLowerCase(),
+    role: form.value.role
+  }
   try {
-    const { error } = await supabase.from('users').insert({
-      full_name: form.value.full_name,
-      email: form.value.email,
-      role: form.value.role,
-      active: true
-    })
+    const { error } = editingId.value
+      // Saving an edit means an admin has checked the details.
+      ? await supabase.from('users').update({ ...row, added_at_kiosk: false }).eq('id', editingId.value)
+      : await supabase.from('users').insert({ ...row, active: true })
     if (error) throw error
-    showCreate.value = false
-    form.value = { full_name: '', email: '', role: 'attendee' }
+    showForm.value = false
     await load()
   } catch (e) {
-    createError.value = extractError(e) || 'Insert failed — check your admin role and Supabase connection.'
+    formError.value = extractError(e) || 'Save failed — check your admin role and Supabase connection.'
   } finally {
-    creating.value = false
+    saving.value = false
   }
 }
 

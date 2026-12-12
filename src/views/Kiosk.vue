@@ -4,295 +4,277 @@
     <!-- Header -->
     <div class="bg-base-100 border-b px-6 py-3 flex items-center justify-between">
       <div>
-        <div class="font-bold text-lg">{{ event?.title ?? 'Loading…' }}</div>
-        <div class="text-xs text-base-content/50">
-          {{ event?.location }}
-          <span v-if="event?.location && event?.starts_at"> · </span>
+        <div class="font-bold text-2xl">{{ event?.title ?? 'Loading…' }}</div>
+        <div class="text-sm text-base-content/50">
           {{ event ? `${fmt(event.starts_at)} – ${fmt(event.ends_at)}` : '' }}
+          <span v-if="event?.location"> · {{ event.location }}</span>
         </div>
       </div>
-      <div class="text-right">
-        <div class="text-sm font-mono">{{ clock }}</div>
-        <div class="text-xs text-base-content/50">Reader: {{ readerLabel }}</div>
-      </div>
+      <div class="text-2xl font-mono">{{ clock }}</div>
     </div>
 
-    <!-- Main area -->
-    <div class="flex-1 flex flex-col md:flex-row items-stretch">
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0">
 
-      <!-- Left: scan status -->
-      <div class="flex-1 flex flex-col items-center justify-center p-8 gap-6 min-h-80">
+      <!-- Check-in panel -->
+      <div class="lg:w-[28rem] shrink-0 bg-base-100/40 border-b lg:border-b-0 lg:border-r flex flex-col items-center justify-center p-8 gap-6">
 
-        <!-- Hidden keyboard-wedge capture input -->
+        <!-- Result of the last check-in -->
+        <div v-if="result" class="text-center animate-fade-in">
+          <div class="text-7xl mb-3">{{ result.icon }}</div>
+          <div class="text-3xl font-bold mb-1" :class="result.colorClass">{{ result.headline }}</div>
+          <div class="text-lg text-base-content/70">{{ result.detail }}</div>
+        </div>
+        <div v-else-if="step === 'scan'" class="text-center">
+          <div class="text-7xl mb-3">🏷️</div>
+          <div class="text-3xl font-bold text-base-content/80">Tap your card</div>
+          <div class="text-base-content/50 mt-1">No card? Type your NetID and press Enter</div>
+        </div>
+
+        <!-- Step 1: card tap or NetID -->
         <input
-          ref="captureInput"
-          v-model="captureBuffer"
-          class="sr-only"
-          @keydown.enter.prevent="handleScan"
-          @blur="refocus"
+          v-if="step === 'scan'"
+          ref="mainInput"
+          v-model="entry"
+          class="input input-bordered input-lg w-full max-w-xs text-center font-mono"
+          placeholder="NetID"
           autocomplete="off"
-          aria-label="Badge scan capture"
+          autocapitalize="off"
+          spellcheck="false"
+          :disabled="submitting"
+          @keydown.enter.prevent="handleEntry"
+          @blur="refocus"
         />
 
-        <!-- Feedback display -->
-        <div v-if="result" class="text-center animate-fade-in">
-          <div class="text-8xl mb-4">{{ result.icon }}</div>
-          <div class="text-4xl font-bold mb-2" :class="result.colorClass">{{ result.headline }}</div>
-          <div class="text-xl text-base-content/70">{{ result.detail }}</div>
-          <div v-if="result.method" class="badge badge-outline mt-3">{{ result.method }}</div>
-        </div>
-
-        <!-- Ready state -->
-        <div v-else class="text-center">
-          <div class="text-8xl mb-6">🏷️</div>
-          <div class="text-4xl font-bold text-base-content/80">Ready to Scan</div>
-          <div class="text-base-content/50 mt-2">Tap your badge on the reader</div>
-          <div v-if="scanning" class="mt-4">
-            <span class="loading loading-dots loading-lg text-primary"></span>
+        <!-- Step 2: name for NetID check-in -->
+        <form
+          v-else
+          ref="nameForm"
+          class="w-full max-w-xs flex flex-col gap-3"
+          @submit.prevent="submitNetid"
+          @input="armNameTimeout"
+          @keydown.esc="resetToScan"
+        >
+          <div class="text-center">
+            <div class="text-base-content/60 text-sm">Checking in as</div>
+            <div class="text-2xl font-mono font-bold">{{ pendingNetid }}</div>
           </div>
-        </div>
+          <input ref="firstNameInput" v-model="firstName" class="input input-bordered input-lg" placeholder="First name" autocomplete="off" required />
+          <input v-model="lastName" class="input input-bordered input-lg" placeholder="Last name" autocomplete="off" required />
+          <div class="flex gap-2">
+            <button type="button" class="btn btn-ghost flex-1" @click="resetToScan">Cancel</button>
+            <button type="submit" class="btn btn-primary flex-1" :disabled="submitting">
+              <span v-if="submitting" class="loading loading-spinner loading-sm"></span>
+              Check in
+            </button>
+          </div>
+        </form>
 
-        <!-- Recent check-ins -->
-        <div v-if="recentCredits.length > 0" class="w-full max-w-sm mt-4">
-          <div class="text-xs text-base-content/40 mb-1 text-center">Recent check-ins</div>
-          <div class="flex flex-col gap-1">
-            <div
-              v-for="c in recentCredits.slice(0, 5)"
-              :key="c.id"
-              class="flex items-center gap-2 bg-base-100/30 rounded px-3 py-1.5 text-sm"
-            >
-              <div class="badge badge-xs" :class="c.credited_method === 'nfc' ? 'badge-primary' : 'badge-info'">
-                {{ c.credited_method }}
-              </div>
-              <span class="flex-1 truncate">{{ c.users?.full_name ?? 'Unknown' }}</span>
-              <span class="text-xs text-base-content/40">{{ timeAgo(c.credited_at) }}</span>
+        <span v-if="submitting && step === 'scan'" class="loading loading-dots loading-lg text-primary"></span>
+      </div>
+
+      <!-- Who's here -->
+      <div class="flex-1 p-6 overflow-auto">
+        <div class="flex items-baseline gap-3 mb-4">
+          <div class="text-6xl font-bold text-emerald-400">{{ checkins.length }}</div>
+          <div class="text-xl text-base-content/60">checked in</div>
+        </div>
+        <div class="columns-2 sm:columns-3 xl:columns-4 gap-3 space-y-3">
+          <div
+            v-for="c in checkins"
+            :key="c.id"
+            class="break-inside-avoid bg-base-100/80 rounded-lg px-4 py-3 flex items-center gap-3 border border-base-content/10"
+            :class="{ 'ring-2 ring-emerald-500 ring-offset-2 ring-offset-base-200': isNew(c.credited_at) }"
+          >
+            <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold shrink-0"
+              :class="c.credited_method === 'netid' ? 'bg-teal-600' : 'bg-blue-600'">
+              {{ initials(c.full_name) }}
+            </div>
+            <div class="min-w-0">
+              <div class="font-medium text-sm truncate">{{ c.full_name }}</div>
+              <div class="text-xs text-base-content/50">{{ timeAgo(c.credited_at) }}</div>
             </div>
           </div>
         </div>
-      </div>
-
-      <!-- Right: QR code panel -->
-      <div v-if="event?.qr_enabled" class="bg-base-100 border-t md:border-t-0 md:border-l w-full md:w-64 flex flex-col items-center justify-center p-6 gap-3">
-        <div class="text-sm font-medium text-base-content/60 text-center">QR Fallback</div>
-        <QRDisplay v-if="qrUrl" :value="qrUrl" :size="160" alt="QR check-in" />
-        <div v-else-if="qrError" class="w-40 flex flex-col items-center gap-2 text-center">
-          <div class="text-3xl">⚠️</div>
-          <div class="text-xs text-error leading-tight">{{ qrError }}</div>
+        <div v-if="checkins.length === 0" class="text-center text-base-content/40 py-20 text-xl">
+          No check-ins yet.
         </div>
-        <div v-else class="skeleton w-40 h-40 rounded-lg"></div>
-        <div class="text-xs text-base-content/40 text-center">
-          Scan with phone to check in<br />
-          <span v-if="qrExpiresAt" class="font-mono">Refreshes {{ qrCountdown }}</span>
-        </div>
-        <button class="btn btn-xs btn-ghost" @click="refreshQR">Refresh QR</button>
       </div>
-    </div>
-
-    <!-- Debug / Simulate bar -->
-    <div class="bg-base-300/50 border-t px-4 py-2 flex items-center gap-3">
-      <span class="text-xs text-base-content/40 font-mono">DEBUG</span>
-      <input
-        v-model="simUid"
-        type="text"
-        class="input input-bordered input-xs font-mono flex-1 max-w-xs"
-        placeholder="Simulate UID (e.g. A1B2C3D4)"
-        @keydown.enter.prevent="simulateScan"
-        autocomplete="off"
-      />
-      <button class="btn btn-xs btn-outline" @click="simulateScan" :disabled="!simUid.trim()">Simulate Scan</button>
-      <button class="btn btn-xs btn-ghost" @click="simulateFast">Fast x5</button>
-      <span class="text-xs text-base-content/30 ml-auto">
-        /kiosk/{{ eventId }}/{{ readerId }}
-      </span>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/lib/supabase'
-import QRDisplay from '@/components/QRDisplay.vue'
 
-const route = useRoute()
-const eventId = route.params.eventId
-const readerId = route.params.readerId
+const RESULT_MS = 4000
+const NAME_IDLE_MS = 60000
+const NEW_THRESHOLD_MS = 30000
+
+const eventId = useRoute().params.eventId
 
 const event = ref(null)
-const readerLabel = ref(readerId)
-const captureInput = ref(null)
-const captureBuffer = ref('')
-const result = ref(null)
-const scanning = ref(false)
-const recentCredits = ref([])
-const simUid = ref('')
+const checkins = ref([])
 const clock = ref('')
-const qrUrl = ref('')
-const qrExpiresAt = ref(null)
-const qrCountdown = ref('')
-const qrError = ref('')
+const now = ref(Date.now())
 
-let resultTimer = null
-let clockTimer = null
-let qrRefreshTimer = null
-let recentTimer = null
+const step = ref('scan') // 'scan' | 'name'
+const entry = ref('')
+const pendingNetid = ref('')
+const firstName = ref('')
+const lastName = ref('')
+const submitting = ref(false)
+const result = ref(null)
 
-// ── Clock ──────────────────────────────────────────────────────────────────
-function updateClock() {
-  clock.value = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
+const mainInput = ref(null)
+const nameForm = ref(null)
+const firstNameInput = ref(null)
 
-// ── Format helpers ─────────────────────────────────────────────────────────
+let resultTimer, nameTimer, clockTimer, refreshTimer, channel
+
+// ── Formatting ─────────────────────────────────────────────────────────────
 function fmt(ts) {
   return new Date(ts).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
 }
 
 function timeAgo(ts) {
-  const diff = Math.floor((Date.now() - new Date(ts)) / 1000)
+  const diff = Math.max(0, Math.floor((now.value - new Date(ts)) / 1000))
   if (diff < 60) return `${diff}s ago`
-  return `${Math.floor(diff / 60)}m ago`
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
+  return `${Math.floor(diff / 3600)}h ago`
 }
 
-// ── Focus management ───────────────────────────────────────────────────────
+function initials(name) {
+  if (!name) return '?'
+  return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
+}
+
+function isNew(ts) {
+  return now.value - new Date(ts).getTime() < NEW_THRESHOLD_MS
+}
+
+function tick() {
+  now.value = Date.now()
+  clock.value = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+// ── Focus: keep the card reader's keystrokes landing in the main input ─────
 function refocus() {
-  setTimeout(() => captureInput.value?.focus(), 50)
+  setTimeout(() => {
+    if (step.value === 'scan') mainInput.value?.focus()
+    else if (!nameForm.value?.contains(document.activeElement)) firstNameInput.value?.focus()
+  }, 50)
 }
 
-// ── Scan handling ──────────────────────────────────────────────────────────
-async function handleScan() {
-  const uid = captureBuffer.value.trim().toUpperCase()
-  captureBuffer.value = ''
-  if (!uid || scanning.value) return
-  await submitCheckin(uid)
-}
+// ── Check-in flow ──────────────────────────────────────────────────────────
+function handleEntry() {
+  const value = entry.value.trim()
+  entry.value = ''
+  if (!value || submitting.value) return
 
-async function simulateScan() {
-  const uid = simUid.value.trim().toUpperCase()
-  if (!uid || scanning.value) return
-  await submitCheckin(uid)
-}
-
-async function simulateFast() {
-  const uid = simUid.value.trim().toUpperCase()
-  if (!uid) return
-  for (let i = 0; i < 5; i++) {
-    await submitCheckin(uid)
-    await new Promise(r => setTimeout(r, 300))
+  if (/^\d+$/.test(value)) {
+    submit({ uid: value }) // the reader types digits only
+  } else if (/^[a-z0-9]{3,20}$/i.test(value)) {
+    pendingNetid.value = value.toLowerCase()
+    firstName.value = ''
+    lastName.value = ''
+    clearResult()
+    step.value = 'name'
+    armNameTimeout()
+    refocus()
+  } else {
+    showResult({ status: 'error', message: 'That doesn\'t look like a NetID' })
   }
 }
 
-async function submitCheckin(uid) {
-  scanning.value = true
-  clearResult()
+function submitNetid() {
+  const first = firstName.value.trim()
+  const last = lastName.value.trim()
+  if (!first || !last || submitting.value) return
+  submit({ netid: pendingNetid.value, first_name: first, last_name: last })
+}
+
+async function submit(payload) {
+  submitting.value = true
   try {
-    const { data, error } = await supabase.functions.invoke('submit-nfc-checkin', {
-      body: { uid, event_id: eventId, reader_id: readerId }
+    const { data, error } = await supabase.functions.invoke('submit-checkin', {
+      body: { event_id: eventId, ...payload }
     })
-    if (error) throw error
-    showResult(data)
-    await loadRecent()
+    // Non-2xx responses still carry a JSON body with a message.
+    const body = error ? await error.context?.json?.().catch(() => null) : data
+    showResult(body ?? { status: 'error', message: error?.message })
+    if (body?.status === 'accepted') loadCheckins()
   } catch (e) {
     showResult({ status: 'error', message: e.message })
   } finally {
-    scanning.value = false
-    refocus()
+    submitting.value = false
+    resetToScan(false)
   }
 }
 
-// ── Result display ─────────────────────────────────────────────────────────
+function resetToScan(clear = true) {
+  clearTimeout(nameTimer)
+  step.value = 'scan'
+  if (clear) entry.value = ''
+  nextTick(refocus)
+}
+
+function armNameTimeout() {
+  clearTimeout(nameTimer)
+  nameTimer = setTimeout(resetToScan, NAME_IDLE_MS)
+}
+
 function showResult(data) {
-  const status = data?.status ?? 'error'
+  const name = data?.user_name ?? ''
   const map = {
-    accepted:      { icon: '✅', headline: 'Checked In!',       colorClass: 'text-success', detail: data?.user_name ?? '', method: data?.method },
-    duplicate:     { icon: '⚠️',  headline: 'Already Checked In', colorClass: 'text-warning', detail: data?.user_name ?? 'Already recorded', method: null },
-    unknown_badge: { icon: '❓',  headline: 'Badge Not Found',   colorClass: 'text-error',   detail: 'This badge is not registered', method: null },
-    outside_window:{ icon: '⏰',  headline: 'Outside Window',    colorClass: 'text-error',   detail: 'Check-in not open for this event', method: null },
-    error:         { icon: '❌',  headline: 'Error',             colorClass: 'text-error',   detail: data?.message ?? 'Unknown error', method: null }
+    accepted:       { icon: '✅', headline: 'Checked in!',        colorClass: 'text-success', detail: name },
+    duplicate:      { icon: '👍', headline: 'Already checked in', colorClass: 'text-warning', detail: name },
+    unknown_badge:  { icon: '❓', headline: 'Card not recognized', colorClass: 'text-error',  detail: 'Type your NetID below and press Enter' },
+    outside_window: { icon: '⏰', headline: 'Check-in closed',    colorClass: 'text-error',   detail: 'Check-in isn\'t open for this seminar right now' },
+    error:          { icon: '❌', headline: 'Something went wrong', colorClass: 'text-error', detail: data?.message ?? 'Please try again' }
   }
-  result.value = map[status] ?? map.error
+  result.value = map[data?.status] ?? map.error
   clearTimeout(resultTimer)
-  resultTimer = setTimeout(clearResult, 3500)
+  resultTimer = setTimeout(clearResult, RESULT_MS)
 }
 
 function clearResult() {
   result.value = null
 }
 
-// ── Recent check-ins ───────────────────────────────────────────────────────
-async function loadRecent() {
-  const { data } = await supabase
-    .from('attendance_credits')
-    .select('*, users(full_name)')
-    .eq('event_id', eventId)
-    .order('credited_at', { ascending: false })
-    .limit(8)
-  recentCredits.value = data ?? []
+// ── Check-in list ──────────────────────────────────────────────────────────
+async function loadCheckins() {
+  const { data } = await supabase.rpc('event_checkins', { p_event_id: eventId })
+  if (data) checkins.value = data
 }
 
-// ── QR token ──────────────────────────────────────────────────────────────
-async function refreshQR() {
-  qrUrl.value = ''
-  qrError.value = ''
-  try {
-    const { data, error } = await supabase.functions.invoke('generate-qr-token', {
-      body: { event_id: eventId }
-    })
-    if (error) {
-      // error.message for FunctionsHttpError; fall back to stringifying
-      qrError.value = error.message || `Edge function error (${error.context?.status ?? 'unknown status'})`
-      console.error('QR refresh failed:', error)
-      return
-    }
-    if (!data?.token) {
-      qrError.value = 'Edge function returned no token — is generate-qr-token deployed?'
-      console.error('QR refresh: empty response', data)
-      return
-    }
-    const base = window.location.origin
-    qrUrl.value = `${base}/checkin?token=${data.token}`
-    qrExpiresAt.value = data.expires_at ? new Date(data.expires_at) : null
-
-    // Auto-refresh before token expires
-    clearTimeout(qrRefreshTimer)
-    const ttl = qrExpiresAt.value ? (qrExpiresAt.value - Date.now() - 15000) : 300000
-    qrRefreshTimer = setTimeout(refreshQR, Math.max(ttl, 30000))
-  } catch (e) {
-    qrError.value = e.message || 'Unknown error generating QR'
-    console.error('QR refresh failed:', e)
-  }
-}
-
-function updateQrCountdown() {
-  if (!qrExpiresAt.value) { qrCountdown.value = ''; return }
-  const secs = Math.max(0, Math.floor((qrExpiresAt.value - Date.now()) / 1000))
-  const m = Math.floor(secs / 60)
-  const s = secs % 60
-  qrCountdown.value = `in ${m}:${String(s).padStart(2, '0')}`
-}
-
-// ── Init ──────────────────────────────────────────────────────────────────
 onMounted(async () => {
-  updateClock()
-  clockTimer = setInterval(() => { updateClock(); updateQrCountdown() }, 1000)
-  recentTimer = setInterval(loadRecent, 15000)
+  tick()
+  clockTimer = setInterval(tick, 1000)
 
-  // Load event + reader info
-  const [evRes, rdRes] = await Promise.all([
-    supabase.from('events').select('*').eq('id', eventId).single(),
-    supabase.from('readers').select('label').eq('id', readerId).single()
-  ])
-  event.value = evRes.data
-  if (rdRes.data) readerLabel.value = rdRes.data.label
+  const { data } = await supabase.from('events').select('*').eq('id', eventId).single()
+  event.value = data
+  await loadCheckins()
+  refreshTimer = setInterval(loadCheckins, 10000)
 
-  await Promise.all([loadRecent(), event.value?.qr_enabled ? refreshQR() : Promise.resolve()])
+  // Instant updates when another kiosk checks someone in.
+  channel = supabase
+    .channel(`kiosk-${eventId}`)
+    .on('postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'attendance_credits', filter: `event_id=eq.${eventId}` },
+      loadCheckins)
+    .subscribe()
+
   refocus()
 })
 
 onUnmounted(() => {
   clearInterval(clockTimer)
-  clearInterval(recentTimer)
+  clearInterval(refreshTimer)
   clearTimeout(resultTimer)
-  clearTimeout(qrRefreshTimer)
+  clearTimeout(nameTimer)
+  if (channel) supabase.removeChannel(channel)
 })
 </script>
 

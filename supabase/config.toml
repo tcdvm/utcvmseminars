@@ -7,12 +7,8 @@ port = 54322
 [studio]
 port = 54323
 
-[inbucket]
-port = 54324
-
 [auth]
 site_url = "http://localhost:5173"
-additional_redirect_urls = ["http://localhost:5173/checkin"]
 jwt_expiry = 3600
 enable_signup = true
 
@@ -20,13 +16,8 @@ enable_signup = true
 enable_confirmations = false
 
 # ── Per-function JWT verification ─────────────────────────────────────────────
-# generate-qr-token and submit-nfc-checkin are called from the unauthenticated
-# kiosk page. They use the service-role key internally for all DB access, so
-# they do not need the caller to supply a valid user JWT.
-# submit-qr-checkin MUST keep verify_jwt = true (default) because it reads the
-# attendee's Supabase session from the Authorization header.
-[functions.generate-qr-token]
-verify_jwt = false
-
-[functions.submit-nfc-checkin]
+# submit-checkin is called from the logged-out kiosk page. It uses the
+# service-role key internally for all DB access, so it does not need the
+# caller to supply a user JWT.
+[functions.submit-checkin]
 verify_jwt = false

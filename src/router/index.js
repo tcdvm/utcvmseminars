@@ -37,18 +37,8 @@ const routes = [
     meta: { requiresAdmin: true }
   },
   {
-    path: '/kiosk/:eventId/:readerId',
+    path: '/kiosk/:eventId',
     component: () => import('@/views/Kiosk.vue'),
-    meta: { public: true }
-  },
-  {
-    path: '/checkin',
-    component: () => import('@/views/MobileCheckin.vue'),
-    meta: { public: true }
-  },
-  {
-    path: '/dashboard/:eventId',
-    component: () => import('@/views/PublicDashboard.vue'),
     meta: { public: true }
   }
 ]
