@@ -6,6 +6,11 @@
       <span class="loading loading-spinner loading-lg"></span>
     </div>
 
+    <div v-else-if="loadError" class="alert alert-error">
+      Couldn't load this event: {{ loadError }}
+      <button class="btn btn-sm" @click="load">Retry</button>
+    </div>
+
     <div v-else-if="!event" class="alert alert-error">Event not found.</div>
 
     <div v-else>
@@ -135,6 +140,7 @@ const credits = ref([])
 const attempts = ref([])
 const tab = ref('credits')
 const clearing = ref(false)
+const loadError = ref('')
 
 function fmt(ts) {
   return new Date(ts).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
@@ -162,6 +168,8 @@ async function load() {
     supabase.from('attendance_credits').select('*, users(full_name, email, netid)').eq('event_id', eventId).order('credited_at', { ascending: false }),
     supabase.from('attendance_events').select('*, users(full_name)').eq('event_id', eventId).order('created_at', { ascending: false })
   ])
+  // Show a failed load as an error, never as an empty (falsely "cleared") list.
+  loadError.value = [evRes, crRes, atRes].map(r => r.error?.message).filter(Boolean).join(' · ')
   event.value = evRes.data
   credits.value = crRes.data ?? []
   attempts.value = atRes.data ?? []
@@ -179,13 +187,10 @@ async function clearCheckins() {
   const n = credits.value.length
   if (!confirm(`Delete all ${n} check-in(s) and the attempt log for "${event.value.title}"? This can't be undone.`)) return
   clearing.value = true
-  const [cr, at] = await Promise.all([
-    supabase.from('attendance_credits').delete().eq('event_id', eventId),
-    supabase.from('attendance_events').delete().eq('event_id', eventId)
-  ])
+  const { data, error } = await supabase.rpc('clear_event_checkins', { p_event_id: eventId })
   clearing.value = false
-  const error = cr.error || at.error
   if (error) alert(`Could not clear check-ins: ${error.message}`)
+  else alert(`Cleared ${data.credits} check-in(s) and ${data.attempts} log row(s).`)
   await load()
 }
 

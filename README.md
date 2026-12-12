@@ -26,6 +26,7 @@ npm run dev
    supabase/migrations/003_users_netid.sql
    supabase/migrations/004_simplify_kiosk.sql
    supabase/migrations/005_test_events.sql
+   supabase/migrations/006_clear_event_checkins.sql
    ```
    (`002_admin_setup.sql` is only notes on creating the first admin.)
 

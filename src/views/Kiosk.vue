@@ -108,7 +108,7 @@ import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { supabase } from '@/lib/supabase'
 
-const RESULT_MS = 2500
+const RESULT_MS = 1800
 const NAME_IDLE_MS = 60000
 const NEW_THRESHOLD_MS = 30000
 
