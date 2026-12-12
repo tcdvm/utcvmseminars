@@ -176,16 +176,20 @@ function handleEntry() {
   if (/^\d+$/.test(value)) {
     submit({ uid: value }) // the reader types digits only
   } else if (/^[a-z0-9]{3,20}$/i.test(value)) {
-    pendingNetid.value = value.toLowerCase()
-    firstName.value = ''
-    lastName.value = ''
-    clearResult()
-    step.value = 'name'
-    armNameTimeout()
-    refocus()
+    submit({ netid: value }) // known NetIDs check in; unknown ones come back as needs_name
   } else {
     showResult({ status: 'error', message: 'That doesn\'t look like a NetID' })
   }
+}
+
+function askForName(netid) {
+  pendingNetid.value = netid
+  firstName.value = ''
+  lastName.value = ''
+  clearResult()
+  step.value = 'name'
+  armNameTimeout()
+  refocus()
 }
 
 function submitNetid() {
@@ -203,14 +207,15 @@ async function submit(payload) {
     })
     // Non-2xx responses still carry a JSON body with a message.
     const body = error ? await error.context?.json?.().catch(() => null) : data
+    submitting.value = false
+    if (body?.status === 'needs_name') return askForName(body.netid)
     showResult(body ?? { status: 'error', message: error?.message })
     if (body?.status === 'accepted') loadCheckins()
   } catch (e) {
     showResult({ status: 'error', message: e.message })
-  } finally {
-    submitting.value = false
-    resetToScan(false)
   }
+  submitting.value = false
+  resetToScan(false)
 }
 
 function resetToScan(clear = true) {

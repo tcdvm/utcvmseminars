@@ -68,7 +68,7 @@ supabase functions deploy submit-checkin --no-verify-jwt
 URL: `/kiosk/:eventId`. Open the same URL on every kiosk laptop; they all share one check-in list.
 
 - **Card:** the reader types the card number and Enter into the focused box, and the page checks the person in.
-- **NetID:** anyone can type their NetID and press Enter, then enter their first and last name. A NetID that isn't on file creates a new user (`netid@utk.edu`) with that name. A NetID already on file keeps its stored name.
+- **NetID:** anyone can type their NetID and press Enter. A NetID already on file checks in straight away. For one that isn't, the kiosk asks for first and last name and creates a new user (`netid@utk.edu`).
 - Most of the screen shows the number of people checked in and their names. New arrivals are highlighted for 30 seconds. The list refreshes every 10 seconds and on each new check-in (Supabase realtime).
 - Check-in is open from 30 minutes before the event starts until 60 minutes after it ends.
 

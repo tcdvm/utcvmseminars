@@ -1,10 +1,12 @@
 // Kiosk check-in, by card or by NetID.
 //
 //   { event_id, uid }                               card tapped on the reader
-//   { event_id, netid, first_name, last_name }      typed at the kiosk
+//   { event_id, netid }                             typed at the kiosk
+//   { event_id, netid, first_name, last_name }      ...after 'needs_name'
 //
-// An unknown NetID creates the user (netid@utk.edu, added_at_kiosk) with the
-// typed name. A known NetID keeps its stored name. Every attempt is logged in
+// A known NetID checks in straight away. An unknown one returns 'needs_name';
+// resubmitted with a name, it creates the user (netid@utk.edu,
+// added_at_kiosk). A known NetID always keeps its stored name. Every attempt is logged in
 // attendance_events; credits go in attendance_credits (one per user per event).
 //
 // Deploy with --no-verify-jwt: the kiosk is not logged in.
@@ -86,10 +88,13 @@ Deno.serve(async (req: Request) => {
       if (!NETID_RE.test(netid)) {
         return respond({ status: 'error', message: 'That doesn\'t look like a NetID' }, 400)
       }
-      if (!firstName || !lastName) {
-        return respond({ status: 'error', message: 'First and last name are required' }, 400)
+      const fullName = firstName && lastName ? `${firstName} ${lastName}` : null
+      const found = await findOrCreateByNetid(netid, fullName)
+      if (!found) {
+        // Unknown NetID and no name yet: the kiosk asks for one and resubmits.
+        return respond({ status: 'needs_name', netid })
       }
-      ;({ user, newUser } = await findOrCreateByNetid(netid, `${firstName} ${lastName}`))
+      ;({ user, newUser } = found)
     }
 
     // ── 3. Credit, once per user per event ────────────────────────────────
@@ -112,7 +117,10 @@ Deno.serve(async (req: Request) => {
   }
 })
 
-async function findOrCreateByNetid(netid: string, fullName: string): Promise<{ user: User; newUser: boolean }> {
+// Returns null when the NetID is new and no name was given.
+async function findOrCreateByNetid(
+  netid: string, fullName: string | null
+): Promise<{ user: User; newUser: boolean } | null> {
   const byNetid = () =>
     supabase.from('users').select('id, full_name').eq('netid', netid).maybeSingle()
 
@@ -126,6 +134,7 @@ async function findOrCreateByNetid(netid: string, fullName: string): Promise<{ u
     .eq('email', email).is('netid', null)
     .select('id, full_name').maybeSingle()
   if (linked) return { user: linked, newUser: false }
+  if (!fullName) return null
 
   const { data: created, error } = await supabase
     .from('users')
