@@ -45,6 +45,11 @@
       <form method="dialog" class="modal-backdrop"><button @click="showCreate = false">close</button></form>
     </dialog>
 
+    <div v-if="loadError" class="alert alert-error mb-4">
+      <span>Couldn't load the list: {{ loadError }}</span>
+      <button class="btn btn-sm" @click="load">Retry</button>
+    </div>
+
     <div class="card bg-base-100 shadow overflow-x-auto">
       <table class="table table-zebra">
         <thead>
@@ -82,7 +87,10 @@
               </div>
             </td>
           </tr>
-          <tr v-if="events.length === 0">
+          <tr v-if="loading && events.length === 0">
+            <td colspan="6" class="text-center py-8"><span class="loading loading-spinner"></span></td>
+          </tr>
+          <tr v-else-if="!loadError && events.length === 0">
             <td colspan="6" class="text-center text-base-content/50 py-8">No events yet.</td>
           </tr>
         </tbody>
@@ -96,6 +104,8 @@ import { ref, onMounted } from 'vue'
 import { supabase } from '@/lib/supabase'
 
 const events = ref([])
+const loading = ref(true)
+const loadError = ref('')
 const showCreate = ref(false)
 const creating = ref(false)
 const createError = ref('')
@@ -113,8 +123,15 @@ function fmt(ts) {
 }
 
 async function load() {
-  const { data } = await supabase.from('events').select('*, attendance_credits(count)').order('starts_at', { ascending: false })
-  events.value = data ?? []
+  loading.value = true
+  const { data, error } = await supabase
+    .from('events')
+    .select('*, attendance_credits(count)')
+    .order('starts_at', { ascending: false })
+  // Keep the last good list on failure, and say so instead of showing "none".
+  loadError.value = error ? extractError(error) : ''
+  if (data) events.value = data
+  loading.value = false
 }
 
 function extractError(e) {

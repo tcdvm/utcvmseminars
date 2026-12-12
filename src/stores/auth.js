@@ -18,10 +18,13 @@ export const useAuthStore = defineStore('auth', () => {
     if (session.value) await fetchProfile()
     loading.value = false
 
-    supabase.auth.onAuthStateChange(async (_event, newSession) => {
+    // Must stay synchronous: the callback runs inside Supabase's auth lock, and
+    // awaiting a query here deadlocks every later request until a page reload.
+    // Fetch the profile on the next tick, after the lock is released.
+    supabase.auth.onAuthStateChange((_event, newSession) => {
       session.value = newSession
       if (newSession) {
-        await fetchProfile()
+        setTimeout(fetchProfile, 0)
       } else {
         profile.value = null
       }

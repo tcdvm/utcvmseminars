@@ -51,6 +51,11 @@
       </label>
     </div>
 
+    <div v-if="loadError" class="alert alert-error mb-4">
+      <span>Couldn't load the list: {{ loadError }}</span>
+      <button class="btn btn-sm" @click="load">Retry</button>
+    </div>
+
     <div class="card bg-base-100 shadow overflow-x-auto">
       <table class="table table-zebra">
         <thead>
@@ -98,7 +103,10 @@
               </div>
             </td>
           </tr>
-          <tr v-if="filtered.length === 0">
+          <tr v-if="loading && filtered.length === 0">
+            <td colspan="7" class="text-center py-8"><span class="loading loading-spinner"></span></td>
+          </tr>
+          <tr v-else-if="!loadError && filtered.length === 0">
             <td colspan="7" class="text-center text-base-content/50 py-8">No users found.</td>
           </tr>
         </tbody>
@@ -117,6 +125,8 @@ const auth = useAuthStore()
 const EMPTY_FORM = { full_name: '', netid: '', email: '', role: 'attendee' }
 
 const users = ref([])
+const loading = ref(true)
+const loadError = ref('')
 const search = ref('')
 const kioskOnly = ref(false)
 const showForm = ref(false)
@@ -136,11 +146,15 @@ const filtered = computed(() => {
 })
 
 async function load() {
-  const { data } = await supabase
+  loading.value = true
+  const { data, error } = await supabase
     .from('users')
     .select('*, badge_assignments(id), attendance_credits(count)')
     .order('full_name')
-  users.value = data ?? []
+  // Keep the last good list on failure, and say so instead of showing "none".
+  loadError.value = error ? extractError(error) : ''
+  if (data) users.value = data
+  loading.value = false
 }
 
 function extractError(e) {
