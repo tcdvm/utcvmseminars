@@ -25,6 +25,7 @@ npm run dev
    supabase/migrations/001_initial_schema.sql
    supabase/migrations/003_users_netid.sql
    supabase/migrations/004_simplify_kiosk.sql
+   supabase/migrations/005_test_events.sql
    ```
    (`002_admin_setup.sql` is only notes on creating the first admin.)
 
@@ -75,6 +76,7 @@ URL: `/kiosk/:eventId`. Open the same URL on every kiosk laptop; they all share 
 
 ## Testing
 
+- **Reusable test event:** turn on **Always open for check-in** for an event (when creating it, or on Event Detail) to skip the check-in time window. Use **Clear check-ins** on Event Detail to wipe its check-ins and log so you can check the same people in again.
 - **Without a card reader:** type a card number (digits) and press Enter in the kiosk box. It's handled exactly like a tap.
 - **The reader itself:** `python3 tools/reader-test/reader_test.py` shows what the reader types for each tap (see `tools/reader-test/README.md`).
 

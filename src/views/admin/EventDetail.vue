@@ -16,10 +16,15 @@
             {{ fmt(event.starts_at) }} – {{ fmt(event.ends_at) }}
             <span v-if="event.location"> · {{ event.location }}</span>
           </p>
+          <label class="label cursor-pointer justify-start gap-2 mt-2">
+            <input type="checkbox" class="toggle toggle-warning toggle-sm" :checked="event.always_open" @change="toggleAlwaysOpen" />
+            <span class="label-text">Always open for check-in (for testing)</span>
+          </label>
         </div>
         <div class="flex gap-2 flex-wrap">
           <a :href="`/kiosk/${event.id}`" target="_blank" class="btn btn-primary btn-sm">Open Kiosk ↗</a>
           <button class="btn btn-sm btn-success" @click="exportCSV">Export CSV</button>
+          <button class="btn btn-sm btn-outline btn-error" @click="clearCheckins" :disabled="clearing">Clear check-ins</button>
         </div>
       </div>
 
@@ -129,6 +134,7 @@ const event = ref(null)
 const credits = ref([])
 const attempts = ref([])
 const tab = ref('credits')
+const clearing = ref(false)
 
 function fmt(ts) {
   return new Date(ts).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
@@ -160,6 +166,27 @@ async function load() {
   credits.value = crRes.data ?? []
   attempts.value = atRes.data ?? []
   loading.value = false
+}
+
+async function toggleAlwaysOpen() {
+  const always_open = !event.value.always_open
+  const { error } = await supabase.from('events').update({ always_open }).eq('id', eventId)
+  if (error) return alert(`Could not update event: ${error.message}`)
+  event.value.always_open = always_open
+}
+
+async function clearCheckins() {
+  const n = credits.value.length
+  if (!confirm(`Delete all ${n} check-in(s) and the attempt log for "${event.value.title}"? This can't be undone.`)) return
+  clearing.value = true
+  const [cr, at] = await Promise.all([
+    supabase.from('attendance_credits').delete().eq('event_id', eventId),
+    supabase.from('attendance_events').delete().eq('event_id', eventId)
+  ])
+  clearing.value = false
+  const error = cr.error || at.error
+  if (error) alert(`Could not clear check-ins: ${error.message}`)
+  await load()
 }
 
 function exportCSV() {

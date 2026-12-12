@@ -28,6 +28,10 @@
             <label class="label"><span class="label-text">Location</span></label>
             <input v-model="form.location" type="text" class="input input-bordered" placeholder="Lecture Hall A" />
           </div>
+          <label class="label cursor-pointer justify-start gap-3">
+            <input v-model="form.always_open" type="checkbox" class="checkbox checkbox-warning" />
+            <span class="label-text">Always open for check-in (for testing)</span>
+          </label>
           <div v-if="createError" class="alert alert-error text-sm py-2">{{ createError }}</div>
           <div class="modal-action mt-2">
             <button type="button" class="btn btn-ghost" @click="showCreate = false">Cancel</button>
@@ -63,6 +67,7 @@
               <div class="badge" :class="event.active ? 'badge-success' : 'badge-ghost'">
                 {{ event.active ? 'active' : 'inactive' }}
               </div>
+              <div v-if="event.always_open" class="badge badge-warning badge-outline ml-1">always open</div>
             </td>
             <td>
               <div class="flex gap-1">
@@ -96,7 +101,8 @@ const form = ref({
   title: '',
   starts_at: '',
   ends_at: '',
-  location: ''
+  location: '',
+  always_open: false
 })
 
 function fmt(ts) {
@@ -125,11 +131,12 @@ async function createEvent() {
       starts_at: new Date(form.value.starts_at).toISOString(),
       ends_at: new Date(form.value.ends_at).toISOString(),
       location: form.value.location || null,
+      always_open: form.value.always_open,
       active: true
     })
     if (error) throw error
     showCreate.value = false
-    form.value = { title: '', starts_at: '', ends_at: '', location: '' }
+    form.value = { title: '', starts_at: '', ends_at: '', location: '', always_open: false }
     await load()
   } catch (e) {
     createError.value = extractError(e) || 'Insert failed — check your admin role and Supabase connection.'

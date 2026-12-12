@@ -61,8 +61,9 @@ Deno.serve(async (req: Request) => {
       return respond({ status: 'error', message: 'Event not found or inactive' }, 404)
     }
     const now = Date.now()
-    if (now < new Date(event.starts_at).getTime() - OPENS_BEFORE_MS ||
-        now > new Date(event.ends_at).getTime() + CLOSES_AFTER_MS) {
+    if (!event.always_open && (
+        now < new Date(event.starts_at).getTime() - OPENS_BEFORE_MS ||
+        now > new Date(event.ends_at).getTime() + CLOSES_AFTER_MS)) {
       await log('outside_window')
       return respond({ status: 'outside_window', message: 'Check-in window not open' })
     }
