@@ -78,6 +78,7 @@
                 <button class="btn btn-xs btn-ghost" @click="toggleActive(event)">
                   {{ event.active ? 'Deactivate' : 'Activate' }}
                 </button>
+                <button class="btn btn-xs btn-ghost text-error" @click="deleteEvent(event)">Delete</button>
               </div>
             </td>
           </tr>
@@ -112,7 +113,7 @@ function fmt(ts) {
 }
 
 async function load() {
-  const { data } = await supabase.from('events').select('*').order('starts_at', { ascending: false })
+  const { data } = await supabase.from('events').select('*, attendance_credits(count)').order('starts_at', { ascending: false })
   events.value = data ?? []
 }
 
@@ -145,6 +146,16 @@ async function createEvent() {
   } finally {
     creating.value = false
   }
+}
+
+async function deleteEvent(event) {
+  const n = event.attendance_credits?.[0]?.count ?? 0
+  const warning = n ? ` Its ${n} check-in(s) and attempt log will be deleted too.` : ''
+  if (!confirm(`Delete "${event.title}"?${warning} This can't be undone.`)) return
+  const { data, error } = await supabase.from('events').delete().eq('id', event.id).select('id')
+  if (error) alert(`Could not delete event: ${extractError(error)}`)
+  else if (!data?.length) alert('Nothing was deleted. Are you still logged in as an admin?')
+  await load()
 }
 
 async function toggleActive(event) {

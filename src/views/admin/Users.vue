@@ -90,6 +90,11 @@
                 <button class="btn btn-xs btn-ghost" @click="toggleActive(user)">
                   {{ user.active ? 'Disable' : 'Enable' }}
                 </button>
+                <button
+                  v-if="user.id !== auth.profile?.id"
+                  class="btn btn-xs btn-ghost text-error"
+                  @click="deleteUser(user)"
+                >Delete</button>
               </div>
             </td>
           </tr>
@@ -105,6 +110,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { supabase } from '@/lib/supabase'
+import { useAuthStore } from '@/stores/auth'
+
+const auth = useAuthStore()
 
 const EMPTY_FORM = { full_name: '', netid: '', email: '', role: 'attendee' }
 
@@ -130,7 +138,7 @@ const filtered = computed(() => {
 async function load() {
   const { data } = await supabase
     .from('users')
-    .select('*, badge_assignments(id)')
+    .select('*, badge_assignments(id), attendance_credits(count)')
     .order('full_name')
   users.value = data ?? []
 }
@@ -172,6 +180,18 @@ async function saveUser() {
   } finally {
     saving.value = false
   }
+}
+
+async function deleteUser(user) {
+  const credits = user.attendance_credits?.[0]?.count ?? 0
+  const badges = user.badge_assignments?.length ?? 0
+  const lost = [credits && `${credits} check-in(s)`, badges && `${badges} badge(s)`].filter(Boolean)
+  const warning = lost.length ? ` Their ${lost.join(' and ')} will be deleted too.` : ''
+  if (!confirm(`Delete ${user.full_name}?${warning} This can't be undone.`)) return
+  const { data, error } = await supabase.from('users').delete().eq('id', user.id).select('id')
+  if (error) alert(`Could not delete user: ${extractError(error)}`)
+  else if (!data?.length) alert('Nothing was deleted. Are you still logged in as an admin?')
+  await load()
 }
 
 async function toggleActive(user) {

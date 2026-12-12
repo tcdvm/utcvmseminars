@@ -12,8 +12,8 @@ Seminar attendance tracking: attendees tap their ID card on a kiosk, or type the
 
 ```bash
 npm install
-cp .env.example .env
-# Fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY from your Supabase project
+cp .env.example .env.local
+# Fill in VITE_SUPABASE_PUBLISHABLE_KEY from your Supabase project
 npm run dev
 ```
 
@@ -27,6 +27,7 @@ npm run dev
    supabase/migrations/004_simplify_kiosk.sql
    supabase/migrations/005_test_events.sql
    supabase/migrations/006_clear_event_checkins.sql
+   supabase/migrations/007_delete_cascades.sql
    ```
    (`002_admin_setup.sql` is only notes on creating the first admin.)
 
