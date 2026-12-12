@@ -1,5 +1,5 @@
 <template>
-  <div data-theme="light">
+  <div class="min-h-screen bg-base-200">
     <AppNav v-if="showNav" />
     <RouterView />
   </div>

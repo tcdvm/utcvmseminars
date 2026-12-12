@@ -11,7 +11,8 @@ export default {
   },
   plugins: [daisyui],
   daisyui: {
-    themes: ['light', 'dark', 'corporate'],
-    defaultTheme: 'light'
+    // Light by default, dark when the system is set to dark mode.
+    themes: ['light', 'dark'],
+    darkTheme: 'dark'
   }
 }

@@ -64,10 +64,12 @@
             <td class="text-sm">{{ fmt(event.ends_at) }}</td>
             <td class="text-sm">{{ event.location || '—' }}</td>
             <td>
-              <div class="badge" :class="event.active ? 'badge-success' : 'badge-ghost'">
-                {{ event.active ? 'active' : 'inactive' }}
+              <div class="flex flex-wrap gap-1">
+                <div class="badge whitespace-nowrap" :class="event.active ? 'badge-success' : 'badge-ghost'">
+                  {{ event.active ? 'active' : 'inactive' }}
+                </div>
+                <div v-if="event.always_open" class="badge badge-warning badge-outline whitespace-nowrap">always open</div>
               </div>
-              <div v-if="event.always_open" class="badge badge-warning badge-outline ml-1">always open</div>
             </td>
             <td>
               <div class="flex gap-1">
