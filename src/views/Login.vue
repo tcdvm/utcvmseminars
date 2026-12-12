@@ -3,7 +3,7 @@
     <div class="card w-full max-w-sm bg-base-100 shadow-xl">
       <div class="card-body">
         <h2 class="card-title text-2xl mb-2">Admin Login</h2>
-        <p class="text-base-content/60 text-sm mb-4">Friday Seminar Attendance</p>
+        <p class="text-base-content/60 text-sm mb-4">UTCVM Seminar Attendance</p>
 
         <form @submit.prevent="handleLogin" class="flex flex-col gap-3">
           <div class="form-control">

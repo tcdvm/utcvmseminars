@@ -2,7 +2,7 @@
   <div class="navbar bg-base-100 shadow-sm border-b px-4">
     <div class="navbar-start">
       <RouterLink to="/admin" class="text-lg font-bold text-primary">
-        Friday Seminar
+        UTCVM Seminars
       </RouterLink>
     </div>
     <div class="navbar-center hidden md:flex">

@@ -1,7 +1,7 @@
 <template>
   <div class="p-6 max-w-5xl mx-auto">
     <h1 class="text-3xl font-bold mb-2">Dashboard</h1>
-    <p class="text-base-content/60 mb-8">Friday Seminar Attendance System</p>
+    <p class="text-base-content/60 mb-8">UTCVM Seminar Attendance System</p>
 
     <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
       <div class="stat bg-base-100 rounded-box shadow">

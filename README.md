@@ -1,4 +1,4 @@
-# Friday Seminar Attendance
+# UTCVM Seminar Attendance
 
 Seminar attendance tracking: attendees tap their ID card on a kiosk, or type their NetID if the card doesn't work.
 
