@@ -12,7 +12,7 @@
         <form @submit.prevent="createEvent" class="flex flex-col gap-3">
           <div class="form-control">
             <label class="label"><span class="label-text">Title</span></label>
-            <input v-model="form.title" type="text" class="input input-bordered" required placeholder="Cardiology Grand Rounds" />
+            <input v-model="form.title" type="text" class="input input-bordered" required placeholder="Seminar title" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div class="form-control">
@@ -28,6 +28,21 @@
             <label class="label"><span class="label-text">Location</span></label>
             <input v-model="form.location" type="text" class="input input-bordered" placeholder="Lecture Hall A" />
           </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="label cursor-pointer justify-start gap-3">
+              <input v-model="form.repeat" type="checkbox" class="checkbox checkbox-primary" />
+              <span class="label-text">Repeat weekly</span>
+            </label>
+            <label v-if="form.repeat" class="flex items-center gap-2 text-sm">
+              for
+              <input v-model.number="form.weeks" type="number" min="2" max="52" class="input input-bordered input-sm w-20" required />
+              weeks
+            </label>
+          </div>
+          <div v-if="form.repeat && occurrences.length > 1" class="text-sm text-base-content/60 -mt-1">
+            Creates {{ occurrences.length }} events, weekly from {{ fmtDate(occurrences[0].starts_at) }}
+            to {{ fmtDate(occurrences.at(-1).starts_at) }}.
+          </div>
           <label class="label cursor-pointer justify-start gap-3">
             <input v-model="form.always_open" type="checkbox" class="checkbox checkbox-warning" />
             <span class="label-text">Always open for check-in (for testing)</span>
@@ -37,7 +52,7 @@
             <button type="button" class="btn btn-ghost" @click="showCreate = false">Cancel</button>
             <button type="submit" class="btn btn-primary" :disabled="creating">
               <span v-if="creating" class="loading loading-spinner loading-sm"></span>
-              Create
+              Create{{ form.repeat && occurrences.length > 1 ? ` ${occurrences.length} events` : '' }}
             </button>
           </div>
         </form>
@@ -100,7 +115,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { supabase } from '@/lib/supabase'
 
 const events = ref([])
@@ -110,13 +125,35 @@ const showCreate = ref(false)
 const creating = ref(false)
 const createError = ref('')
 
-const form = ref({
+const EMPTY_FORM = {
   title: '',
   starts_at: '',
   ends_at: '',
   location: '',
-  always_open: false
+  always_open: false,
+  repeat: false,
+  weeks: 10
+}
+const form = ref({ ...EMPTY_FORM })
+
+// One { starts_at, ends_at } per week. Adding days in local time keeps the
+// same clock time across daylight-saving changes.
+const occurrences = computed(() => {
+  const { starts_at, ends_at, repeat, weeks } = form.value
+  if (!starts_at || !ends_at) return []
+  const count = repeat ? Math.min(Math.max(weeks || 1, 1), 52) : 1
+  return Array.from({ length: count }, (_, i) => {
+    const start = new Date(starts_at)
+    const end = new Date(ends_at)
+    start.setDate(start.getDate() + 7 * i)
+    end.setDate(end.getDate() + 7 * i)
+    return { starts_at: start.toISOString(), ends_at: end.toISOString() }
+  })
 })
+
+function fmtDate(ts) {
+  return new Date(ts).toLocaleDateString([], { dateStyle: 'medium' })
+}
 
 function fmt(ts) {
   return new Date(ts).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
@@ -146,17 +183,22 @@ async function createEvent() {
   createError.value = ''
   creating.value = true
   try {
-    const { error } = await supabase.from('events').insert({
-      title: form.value.title,
-      starts_at: new Date(form.value.starts_at).toISOString(),
-      ends_at: new Date(form.value.ends_at).toISOString(),
-      location: form.value.location || null,
-      always_open: form.value.always_open,
-      active: true
-    })
+    if (new Date(form.value.ends_at) <= new Date(form.value.starts_at)) {
+      throw new Error('End must be after start.')
+    }
+    const { error } = await supabase.from('events').insert(
+      occurrences.value.map(({ starts_at, ends_at }) => ({
+        title: form.value.title,
+        starts_at,
+        ends_at,
+        location: form.value.location || null,
+        always_open: form.value.always_open,
+        active: true
+      }))
+    )
     if (error) throw error
     showCreate.value = false
-    form.value = { title: '', starts_at: '', ends_at: '', location: '', always_open: false }
+    form.value = { ...EMPTY_FORM }
     await load()
   } catch (e) {
     createError.value = extractError(e) || 'Insert failed — check your admin role and Supabase connection.'
