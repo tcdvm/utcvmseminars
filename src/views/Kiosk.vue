@@ -10,7 +10,12 @@
           <span v-if="event?.location"> · {{ event.location }}</span>
         </div>
       </div>
-      <div class="text-2xl font-mono">{{ clock }}</div>
+      <div class="text-right">
+        <div class="text-2xl font-mono">{{ clock }}</div>
+        <div v-if="!wakeLockOn" class="text-xs text-warning" title="The browser couldn't keep the screen awake; the screen saver may start.">
+          Screen may sleep
+        </div>
+      </div>
     </div>
 
     <div class="flex-1 flex flex-col lg:flex-row min-h-0">
@@ -131,7 +136,36 @@ const mainInput = ref(null)
 const nameForm = ref(null)
 const firstNameInput = ref(null)
 
-let resultTimer, nameTimer, clockTimer, refreshTimer, channel
+let resultTimer, nameTimer, clockTimer, refreshTimer, channel, wakeLock
+
+// ── Keep the screen awake ───────────────────────────────────────────────────
+// Stops the display sleeping and the idle screen saver from starting, like a
+// playing video does. The browser drops the lock whenever the page is hidden,
+// so it's requested again each time the kiosk comes back into view.
+const wakeLockOn = ref(true)
+
+async function keepAwake() {
+  if (document.visibilityState !== 'visible' || wakeLock) return
+  try {
+    wakeLock = await navigator.wakeLock.request('screen')
+    wakeLockOn.value = true
+    wakeLock.addEventListener('release', () => {
+      wakeLock = null
+      wakeLockOn.value = false
+    })
+  } catch {
+    wakeLockOn.value = false
+  }
+}
+
+// After the tablet wakes or the tab is shown again: re-lock, catch up on
+// check-ins missed while asleep, and put the cursor back in the input.
+function onVisible() {
+  if (document.visibilityState !== 'visible') return
+  keepAwake()
+  loadCheckins()
+  refocus()
+}
 
 // ── Formatting ─────────────────────────────────────────────────────────────
 function fmt(ts) {
@@ -271,10 +305,16 @@ onMounted(async () => {
       loadCheckins)
     .subscribe()
 
+  document.addEventListener('visibilitychange', onVisible)
+  window.addEventListener('focus', onVisible)
+  keepAwake()
   refocus()
 })
 
 onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisible)
+  window.removeEventListener('focus', onVisible)
+  wakeLock?.release()
   clearInterval(clockTimer)
   clearInterval(refreshTimer)
   clearTimeout(resultTimer)
